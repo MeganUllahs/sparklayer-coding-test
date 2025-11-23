@@ -3,6 +3,10 @@
   import type { TodoItem } from "./lib/types";
 
   let todos: TodoItem[] = $state([]);
+  let title = $state("");
+  let description = $state("");
+  let isSubmitting = $state(false);
+  let errorMessage = $state("");
 
   async function fetchTodos() {
     try {
@@ -15,6 +19,51 @@
       todos = await response.json();
     } catch (e) {
       console.error("Could not connect to server. Ensure it is running.", e);
+    }
+  }
+
+  async function handleSubmit(event: SubmitEvent) {
+    event.preventDefault();
+    
+    // Reset error message
+    errorMessage = "";
+    
+    // Validate form
+    if (!title.trim() || !description.trim()) {
+      errorMessage = "Both title and description are required";
+      return;
+    }
+
+    isSubmitting = true;
+
+    try {
+      const response = await fetch("http://localhost:8080/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim(),
+        }),
+      });
+
+      if (response.status === 200) {
+        // Clear form fields
+        title = "";
+        description = "";
+        
+        // Refetch todos to update the list
+        await fetchTodos();
+      } else {
+        const errorData = await response.json();
+        errorMessage = errorData.error || "Failed to add todo";
+      }
+    } catch (e) {
+      console.error("Error submitting todo:", e);
+      errorMessage = "Could not connect to server. Ensure it is running.";
+    } finally {
+      isSubmitting = false;
     }
   }
 
@@ -36,10 +85,26 @@
   </div>
 
   <h2 class="todo-list-form-header">Add a Todo</h2>
-  <form class="todo-list-form">
-    <input placeholder="Title" name="title" />
-    <input placeholder="Description" name="description" />
-    <button>Add Todo</button>
+  <form class="todo-list-form" onsubmit={handleSubmit}>
+    <input 
+      placeholder="Title" 
+      name="title" 
+      bind:value={title}
+      disabled={isSubmitting}
+    />
+    <input 
+      placeholder="Description" 
+      name="description" 
+      bind:value={description}
+      disabled={isSubmitting}
+    />
+    <button type="submit" disabled={isSubmitting}>
+      {isSubmitting ? "Adding..." : "Add Todo"}
+    </button>
+    
+    {#if errorMessage}
+      <p class="error-message">{errorMessage}</p>
+    {/if}
   </form>
 </main>
 
@@ -70,5 +135,9 @@
 
   .todo-list-form {
     margin-top: 10px;
+  }
+
+  .error-message {
+    color: red;
   }
 </style>
